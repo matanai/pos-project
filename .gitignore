@@ -1,16 +1,14 @@
-# Compiled class file
-*.class
-
-# Log file
-*.log
-
-# BlueJ files
-*.ctxt
-
-# Mobile Tools for Java (J2ME)
+# Directories
+.idea
+/backend/target
+/backend/.mvn
+/frontend/node_modules
 .mtj.tmp/
 
-# Package Files #
+# Files
+*.log
+*.ctxt
+*.iml
 *.jar
 *.war
 *.nar
@@ -18,7 +16,5 @@
 *.zip
 *.tar.gz
 *.rar
-
-# virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
-hs_err_pid*
-replay_pid*
+/backend/mvnw
+/backend/mvnw.cmd
