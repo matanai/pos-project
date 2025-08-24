@@ -1,0 +1,405 @@
+openapi: 3.0.3
+info:
+  title: Simple POS API
+  version: 0.1.0
+servers:
+  - url: http://localhost:8080
+
+paths:
+  /api/products:
+    get:
+      summary: List products
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Product' }
+        '500': { $ref: '#/components/responses/UnexpectedError' }
+
+  /api/products/{id}:
+    get:
+      summary: Get product by id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/UnexpectedError' }
+
+  /api/scan:
+    get:
+      summary: Resolve barcode/PLU to product
+      parameters:
+        - in: query
+          name: code
+          schema: { type: string, minLength: 1 }
+          required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '400': { $ref: '#/components/responses/ValidationError' } # validation error for missing/invalid 'code'
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/UnexpectedError' }
+
+  /api/cart:
+    get:
+      summary: Get cart (per terminal)
+      parameters: [ { $ref: '#/components/parameters/XTerminalId' } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        '500': { $ref: '#/components/responses/UnexpectedError' }
+    delete:
+      summary: Clear cart (per terminal)
+      parameters: [ { $ref: '#/components/parameters/XTerminalId' } ]
+      responses:
+        '204': { description: Cleared }
+        '500': { $ref: '#/components/responses/UnexpectedError' }
+
+  /api/cart/items:
+    post:
+      summary: Add item
+      parameters: [ { $ref: '#/components/parameters/XTerminalId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CartItemRequest' }
+            examples:
+              add1: { value: { productId: "P0001", quantity: 2 } }
+      responses:
+        '200':
+          description: Updated cart
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/UnexpectedError' }
+
+  /api/cart/items/{productId}:
+    patch:
+      summary: Update quantity (0 removes line)
+      parameters:
+        - in: path
+          name: productId
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/XTerminalId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetQuantityRequest' }
+            examples:
+              set0: { value: { quantity: 0 } }
+              set3: { value: { quantity: 3 } }
+      responses:
+        '200':
+          description: Updated cart
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/UnexpectedError' }
+    delete:
+      summary: Remove line
+      parameters:
+        - in: path
+          name: productId
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/XTerminalId'
+      responses:
+        '204': { description: Removed }
+        '500': { $ref: '#/components/responses/UnexpectedError' }
+
+  /api/checkout:
+    post:
+      summary: Checkout current cart
+      parameters:
+        - { $ref: '#/components/parameters/XTerminalId' }
+        - { $ref: '#/components/parameters/XIdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckoutRequest' }
+            examples:
+              cash: { value: { payment: { method: CASH, amountPaid: 100.0 } } }
+              card: { value: { payment: { method: CARD, amountPaid: 12.99 } } }
+      responses:
+        '200':
+          description: Order created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400':
+          description: Bad request / Validation / Payment failed / Unsupported method
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+              examples:
+                paymentFailed:
+                  value:
+                    type: "about:blank"
+                    title: "Payment failed"
+                    status: 400
+                    detail: "Payment failed: Cash underpaid"
+                unsupportedMethod:
+                  value:
+                    type: "about:blank"
+                    title: "Bad request"
+                    status: 400
+                    detail: "Unsupported payment method: XYZ"
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '500': { $ref: '#/components/responses/UnexpectedError' }
+
+  /api/payments/methods:
+    get:
+      summary: List payment methods with current availability
+      parameters: [ { $ref: '#/components/parameters/XTerminalId' } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PaymentMethodStatus' }
+        '500': { $ref: '#/components/responses/UnexpectedError' }
+
+  /api/payments/health:
+    get:
+      summary: Quick availability map by method code
+      parameters: [ { $ref: '#/components/parameters/XTerminalId' } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: { type: boolean }
+        '500': { $ref: '#/components/responses/UnexpectedError' }
+
+components:
+  parameters:
+    XTerminalId:
+      name: X-Terminal-Id
+      in: header
+      required: false
+      schema: { type: string }
+      description: Per-terminal cart key (defaults to "DEFAULT" when absent)
+    XIdempotencyKey:
+      name: X-Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string }
+      description: |
+        Optional idempotency key. If the same key is reused with the same payload,
+        the server replays the original order response instead of charging again.
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+          examples:
+            badReq:
+              value:
+                type: "about:blank"
+                title: "Bad request"
+                status: 400
+                detail: "Barcode is required"
+    ValidationError:
+      description: Validation failed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+          examples:
+            validation:
+              value:
+                type: "about:blank"
+                title: "Validation failed"
+                status: 400
+                errors:
+                  - { field: "quantity", message: "must be greater than or equal to 1" }
+    MalformedJson:
+      description: Malformed JSON
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+          examples:
+            ex:
+              value:
+                type: "about:blank"
+                title: "Malformed JSON"
+                status: 400
+                detail: "Request body could not be parsed"
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+          examples:
+            nf:
+              value:
+                type: "about:blank"
+                title: "Not found"
+                status: 404
+                detail: "Product not found: P9999"
+    ServiceUnavailable:
+      description: Payment method currently unavailable
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+          examples:
+            svc:
+              value:
+                type: "about:blank"
+                title: "Service Unavailable"
+                status: 503
+                detail: "Payment method CARD is currently unavailable"
+    UnexpectedError:
+      description: Unexpected error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+          examples:
+            ex:
+              value:
+                type: "about:blank"
+                title: "Unexpected error"
+                status: 500
+                detail: "Something went wrong"
+
+  schemas:
+    Product:
+      type: object
+      required: [id, name, barcode, price]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        barcode: { type: string }
+        price: { type: number, format: double }
+        photoUrl: { type: string, format: uri }
+
+    CartItem:
+      type: object
+      required: [product, quantity]
+      properties:
+        product: { $ref: '#/components/schemas/Product' }
+        quantity: { type: integer, format: int32, minimum: 0 }
+
+    Cart:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CartItem' }
+        total:
+          type: number
+          format: double
+          description: Rounded to 2 decimals on server
+
+    # Response shape (enriched after checkout)
+    Payment:
+      type: object
+      required: [method, amountPaid]
+      properties:
+        method:
+          type: string
+          description: Method recorded on the order
+          enum: [CASH, CARD, MOBILE]
+        amountPaid: { type: number, format: double, minimum: 0, exclusiveMinimum: true }
+        externalRef: { type: string, nullable: true }
+        authCode: { type: string, nullable: true }
+        scheme: { type: string, nullable: true }
+        maskedPanTail: { type: string, nullable: true }
+
+    # Request-only shape (maps to CheckoutRequest.PaymentDto)
+    PaymentRequest:
+      type: object
+      required: [method, amountPaid]
+      properties:
+        method:
+          type: string
+          description: e.g., CASH, CARD, MOBILE
+          enum: [CASH, CARD, MOBILE]
+        amountPaid: { type: number, format: double, minimum: 0, exclusiveMinimum: true }
+        externalRef: { type: string, nullable: true }
+
+    Order:
+      type: object
+      required: [id, items, total, payment, createdAt]
+      properties:
+        id: { type: string }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CartItem' }
+        total: { type: number, format: double }
+        payment: { $ref: '#/components/schemas/Payment' }
+        createdAt: { type: string, format: date-time }
+
+    CartItemRequest:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId: { type: string, minLength: 1 }
+        quantity: { type: integer, format: int32, minimum: 1 }
+
+    SetQuantityRequest:
+      type: object
+      required: [quantity]
+      properties:
+        quantity: { type: integer, format: int32, minimum: 0 }
+
+    CheckoutRequest:
+      type: object
+      required: [payment]
+      properties:
+        payment: { $ref: '#/components/schemas/PaymentRequest' }
+
+    PaymentMethodStatus:
+      type: object
+      required: [code, displayName, available]
+      properties:
+        code: { type: string, example: CASH }
+        displayName: { type: string, example: Cash }
+        available: { type: boolean, example: true }
+
+    ProblemDetail:
+      type: object
+      description: RFC7807 Problem Details (Spring's ProblemDetail)
+      properties:
+        type: { type: string, default: "about:blank" }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        detail: { type: string }
+        instance: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }

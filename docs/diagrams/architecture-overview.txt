@@ -1,0 +1,46 @@
+flowchart LR
+  subgraph Client["Frontend (React + Vite)"]
+    UI[Cart & Checkout UI]
+    Scan[Peripherals: Keyboard • WebSerial • Camera]
+    UI -- REST + X-Idempotency-Key --> BE[(Spring Boot API)]
+  end
+
+  Scan -- codes --> UI
+
+  subgraph Server["Backend (Spring Boot)"]
+    BE --> PC[ProductController]
+    BE --> CC[CartController]
+    BE --> CHK[CheckoutController]
+
+    CC --> CS[CartService]
+    CHK --> CS
+
+    subgraph State["In-Memory State (demo)"]
+      Carts[(Per-terminal carts)]
+      Idem[(Idempotency Map)]
+    end
+    CS --> Carts
+    CHK -. store/replay .-> Idem
+
+    subgraph Catalog["Catalog (demo)"]
+      Repo[InMemoryProductRepository]
+    end
+    PC --> Repo
+    CS --> Repo
+
+    subgraph Payments["PaymentRegistry & Gateways"]
+      REG[PaymentRegistry]
+      REG --> CASH[CashProvider]
+      REG --> CARD[CardProvider]
+      REG --> MOB[MobileProvider]
+    end
+
+    CHK --> REG
+  end
+
+  classDef demo fill:#f6f8fa,stroke:#cbd5e1,color:#111;
+  class State,Catalog demo;
+
+  %% Future swaps
+  Redis[(Redis TTL)]:::demo --- Idem
+  DB[(SQL/NoSQL)]:::demo --- Repo

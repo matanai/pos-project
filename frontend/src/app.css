@@ -1,0 +1,23 @@
+:root {
+  --muted: #6b7280;
+  --ink: #111827;
+  --border: #e5e7eb;
+  --card: #fff;
+  --bg: #eef1f5;
+}
+* {
+  box-sizing: border-box;
+}
+button {
+  cursor: pointer;
+}
+input,
+select,
+button {
+  font: inherit;
+}
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

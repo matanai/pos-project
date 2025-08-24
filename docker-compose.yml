@@ -1,0 +1,23 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: "inmem"
+      # To simulate payment outages uncomment those
+#      CASH_DOWN: "true"
+#      MOBILE_DOWN: "true"
+#      CARD_DOWN: "true"
+      SPRING_APPLICATION_JSON: |
+        {"app":{"cors":{"origins":"http://localhost:5173"}}}
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: "http://localhost:8080/api"
+    depends_on:
+      - backend

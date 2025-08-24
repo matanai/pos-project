@@ -1,0 +1,25 @@
+sequenceDiagram
+  actor Cashier
+  participant FE as Frontend (React)
+  participant API as CheckoutController
+  participant CS as CartService
+  participant IDEM as Idempotency Store (Map)
+  participant REG as PaymentRegistry
+  participant GW as Gateway (Cash/Card/Mobile)
+
+  Cashier->>FE: Click "Checkout"
+  FE->>API: POST /api/checkout\nX-Idempotency-Key: K1
+  API->>IDEM: lookup(K1)
+  alt first time
+    IDEM-->>API: not found
+    API->>CS: get cart (terminal)
+    API->>REG: resolve gateway
+    API->>GW: pay(amount)
+    GW-->>API: PaymentReceipt(success)
+    API->>IDEM: save(K1 -> Order)
+    API->>CS: clear cart
+    API-->>FE: 200 Order (id, total, payment)
+  else retry with same key
+    IDEM-->>API: found Order
+    API-->>FE: 200 same Order
+  end

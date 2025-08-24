@@ -1,0 +1,15 @@
+spring:
+  application:
+    name: backend
+  profiles:
+    active: inmem
+
+logging:
+  level:
+    root: INFO
+    com.example.pos: DEBUG
+    org.springframework.web: WARN
+
+springdoc:
+  swagger-ui:
+    url: /openapi.yml
